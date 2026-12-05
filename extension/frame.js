@@ -305,6 +305,8 @@ class Tray {
             parent.remove_child(c);
             this.actor.add_child(c);
             this._moved.set(c, item);
+            // The button stretches its icon box to the full bar width, which packs the icon to the left.
+            item.get_first_child?.()?.set_x_align(Clutter.ActorAlign.CENTER);
             if (item.menu?._boxPointer) item.menu._boxPointer._userArrowSide = St.Side.LEFT;
             c.connectObject('destroy', () => { this._moved.delete(c); this._sync(); }, this);
         }
@@ -318,6 +320,7 @@ class Tray {
         for (const [c, item] of this._moved) {
             c.disconnectObject(this);
             this.actor.remove_child(c);
+            item.get_first_child?.()?.set_x_align(Clutter.ActorAlign.FILL);
             Main.panel._rightBox.insert_child_at_index(c, 0);
             if (item.menu?._boxPointer) item.menu._boxPointer._userArrowSide = St.Side.TOP;
         }

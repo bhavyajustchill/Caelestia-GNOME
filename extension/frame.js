@@ -308,17 +308,24 @@ class Tray {
             // The button stretches its icon box to the full bar width, which packs the icon to the left.
             item.get_first_child?.()?.set_x_align(Clutter.ActorAlign.CENTER);
             if (item.menu?._boxPointer) item.menu._boxPointer._userArrowSide = St.Side.LEFT;
+            // Passive indicators hide only the button; an empty but visible container still takes tray spacing.
+            item.connectObject('notify::visible', () => this._sync(), this);
             c.connectObject('destroy', () => { this._moved.delete(c); this._sync(); }, this);
         }
         this._sync();
     }
 
-    _sync() { this.actor.visible = this._moved.size > 0; }
+    _sync() {
+        for (const [c, item] of this._moved) c.visible = item.visible;
+        this.actor.visible = [...this._moved.values()].some(item => item.visible);
+    }
 
     destroy() {
         Main.panel._rightBox.disconnectObject(this);
         for (const [c, item] of this._moved) {
             c.disconnectObject(this);
+            item.disconnectObject(this);
+            c.visible = true;
             this.actor.remove_child(c);
             item.get_first_child?.()?.set_x_align(Clutter.ActorAlign.FILL);
             Main.panel._rightBox.insert_child_at_index(c, 0);

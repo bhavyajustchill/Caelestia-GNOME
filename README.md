@@ -14,7 +14,7 @@
 </div>
 
 ```bash
-wget -qO- https://raw.githubusercontent.com/szyxxx/Caelestia-GNOME/main/install.sh | bash
+wget -qO- https://raw.githubusercontent.com/bhavyajustchill/Caelestia-GNOME/main/install.sh | bash
 ```
 
 Then log out and back in. That's it.
@@ -22,6 +22,12 @@ Then log out and back in. That's it.
 > Based on the look of [caelestia-dots/shell](https://github.com/caelestia-dots/shell), which needs
 > Hyprland. This one keeps you on GNOME. Screenshots show the Tokyo Night profile; a fresh install
 > starts with soft grey tones taken from the wallpaper.
+
+> [!NOTE]
+> This is a fork of [szyxxx/Caelestia-GNOME](https://github.com/szyxxx/Caelestia-GNOME). It changes:
+> - The bar shows every open app, with a hover preview of each app's windows, instead of the focused
+>   window's title written sideways.
+> - Tray icons are centred in the bar, and hidden tray items no longer leave gaps.
 
 ## What you get
 
@@ -69,7 +75,7 @@ Then log out and back in. That's it.
 **Needs GNOME 50 (Ubuntu 26.04).** It has only been built and tested there.
 
 ```bash
-wget -qO- https://raw.githubusercontent.com/szyxxx/Caelestia-GNOME/main/install.sh | bash
+wget -qO- https://raw.githubusercontent.com/bhavyajustchill/Caelestia-GNOME/main/install.sh | bash
 ```
 
 The installer puts everything in your home folder, backs up the settings it changes, and asks for
@@ -79,7 +85,7 @@ whether you want to change any apps); `-y` skips them.
 To pass options, download it first:
 
 ```bash
-wget -q https://raw.githubusercontent.com/szyxxx/Caelestia-GNOME/main/install.sh
+wget -q https://raw.githubusercontent.com/bhavyajustchill/Caelestia-GNOME/main/install.sh
 bash install.sh --pick-apps
 ```
 
@@ -160,7 +166,7 @@ comes from open-meteo.com. Turn lyrics off with `"lyrics": false` in `config.jso
 
 ## Credits
 
-Design from [caelestia-dots/shell](https://github.com/caelestia-dots/shell), which also provides the
+Forked from [szyxxx/Caelestia-GNOME](https://github.com/szyxxx/Caelestia-GNOME). Design from [caelestia-dots/shell](https://github.com/caelestia-dots/shell), which also provides the
 wallpaper and Google Sans Flex. Icons are [Material Symbols](https://github.com/google/material-design-icons);
 the monospace font is CaskaydiaCove from [Nerd Fonts](https://github.com/ryanoasis/nerd-fonts).
 These are downloaded from their own repositories at install time and are not part of this repository.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Caelestia for GNOME: one-run installer.
 #
-#   wget -qO- https://raw.githubusercontent.com/szyxxx/Caelestia-GNOME/main/install.sh | bash
+#   wget -qO- https://raw.githubusercontent.com/bhavyajustchill/Caelestia-GNOME/main/install.sh | bash
 #
 # or, from a copy of the repository:  ./install.sh [options]
 #
@@ -25,7 +25,7 @@
 # is missing. Your settings are backed up first; undo with:  caelestia-restore
 set -euo pipefail
 
-REPO_TARBALL=https://github.com/szyxxx/Caelestia-GNOME/archive/refs/heads/main.tar.gz
+REPO_TARBALL=https://github.com/bhavyajustchill/Caelestia-GNOME/archive/refs/heads/main.tar.gz
 UUID=caelestia-gnome@szyx
 EXT_DIR=$HOME/.local/share/gnome-shell/extensions
 DATA=$HOME/.local/share/caelestia-rice
@@ -67,7 +67,7 @@ while [ $# -gt 0 ]; do
     --force) FORCE=1;;
     --uninstall) UNINSTALL=1;;
     -h|--help) if [ -f "$0" ]; then sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'
-               else echo "Options are listed at https://github.com/szyxxx/Caelestia-GNOME#options"; fi; exit 0;;
+               else echo "Options are listed at https://github.com/bhavyajustchill/Caelestia-GNOME#options"; fi; exit 0;;
     *) die "unknown option $1 (see --help)";;
   esac
   shift

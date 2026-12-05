@@ -21,8 +21,11 @@
 .cae-ws-label { font-size: 13px; color: {{outline}}; }
 .cae-ws-label.occupied { color: {{onSurface}}; }
 .cae-ws-label.active { color: {{onPrimary}}; font-weight: 700; }
-.cae-active-window { spacing: 8px; }
-.cae-active-title { font-size: 13px; color: {{onSurfaceVariant}}; }
+.cae-apps { padding: 5px 0; spacing: 4px; }
+.cae-app { border-radius: 15px; transition-duration: 180ms; }
+.cae-app:hover { background-color: {{surfaceContainerHigh}}; }
+.cae-app:checked { background-color: {{primaryContainer}}; }
+.cae-apps-more { font-size: 12px; font-weight: 600; color: {{onSurfaceVariant}}; }
 .cae-tray { padding: 6px 0; spacing: 4px; }
 .cae-tray .panel-button { padding: 2px 8px; background: none; box-shadow: none; }
 .cae-tray .system-status-icon { icon-size: 18px; padding: 0; }
@@ -223,6 +226,7 @@
 .cae-phone-tile { padding: 10px 8px; }
 .cae-phone-head-gear { margin-left: 4px; }
 .cae-pop-preview { background-color: {{surfaceContainer}}; border-radius: 14px; }
+.cae-pop-window { spacing: 6px; }
 .cae-chip { background-color: {{surfaceContainerHigh}}; border-radius: 14px; padding: 7px 12px; transition-duration: 180ms; }
 .cae-chip:hover { background-color: {{surfaceContainerHighest}}; }
 .cae-chip:checked { background-color: {{primary}}; }

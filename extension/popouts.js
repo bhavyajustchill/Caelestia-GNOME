@@ -1,7 +1,9 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Drawer, Icon, Slider, button, hbox, label, vbox} from './ui.js';
 import {enter} from './motion.js';
 import {bytes} from './services.js';
@@ -16,6 +18,18 @@ function clockText(s) {
     if (!s) return '';
     const h = Math.floor(s / 3600), m = Math.round(s / 60) % 60;
     return h ? `${h} h ${m} min` : `${m} min`;
+}
+
+/** A live, scaled copy of a window, fitted into W wide and at most maxH tall. */
+function preview(win, W, maxH) {
+    const actor = win.get_compositor_private();
+    if (!actor) return null;
+    const [ww, wh] = actor.get_size();
+    const H = Math.min(maxH, Math.round(W * wh / Math.max(1, ww)));
+    const frame = new St.Widget({style_class: 'cae-pop-preview', width: W, height: H, clip_to_allocation: true, layout_manager: new Clutter.FixedLayout()});
+    const k = Math.min(W / ww, H / wh);
+    frame.add_child(new Clutter.Clone({source: actor, width: ww * k, height: wh * k, x: (W - ww * k) / 2, y: (H - wh * k) / 2}));
+    return frame;
 }
 
 /**
@@ -75,7 +89,9 @@ export class Popouts {
         this.content.destroy_all_children();
         // List panels hold one width: a long status line must ellipsize, not stretch the panel.
         this.drawer.setFixedWidth(key === 'phone' ? 344 : ['network', 'bluetooth'].includes(key) ? 320 : -1);
-        this[`_${key}`]();
+        // "app:<id>" passes what follows the first colon on; window-backed app ids hold colons themselves.
+        const [name, ...arg] = key.split(':');
+        this[`_${name}`](arg.join(':'));
         if (!wasOpen) {
             this.drawer.open({quiet: true});
             return;
@@ -84,9 +100,10 @@ export class Popouts {
         for (const c of this.content.get_children()) enter(c, {duration: 260, dx: -6});
     }
 
+    /** icon is a Material Symbols name, or an actor such as an app icon. */
     _head(icon, title, sub, style = 'cae-primary') {
         const row = hbox('cae-pop-head');
-        row.add_child(new Icon(icon, 26, {fill: true, style_class: style}));
+        row.add_child(typeof icon === 'string' ? new Icon(icon, 26, {fill: true, style_class: style}) : icon);
         const t = vbox('', {y_align: Clutter.ActorAlign.CENTER});
         t.add_child(label(title, 'cae-pop-title'));
         if (sub) {
@@ -387,22 +404,27 @@ export class Popouts {
         this._head('calendar_month', n.format('%A'), n.format('%d %B %Y'), 'cae-tertiary');
     }
 
-    _window() {
-        const w = global.display.focus_window;
+    /** An open app from the bar: its name, then a live preview of each window to jump to. */
+    _app(id) {
+        const app = Shell.AppSystem.get_default().get_running().find(a => a.get_id() === id);
+        const wins = app?.get_windows().filter(w => !w.skip_taskbar) ?? [];
         this.content.width = 340;
-        this._head('web_asset', w?.title ?? 'Desktop', w?.get_wm_class() ?? '', 'cae-secondary');
+        this._head(app?.create_icon_texture(26) ?? 'web_asset', app?.get_name() ?? 'App',
+            wins.length === 1 ? '1 window' : `${wins.length} windows`, 'cae-secondary');
         const title = this.content.get_first_child().get_last_child().get_first_child();
         title.clutter_text.ellipsize = 3;
         title.width = 270;
-        const actor = w?.get_compositor_private();
-        if (!actor) return;
-        const [ww, wh] = actor.get_size();
-        const W = 308, H = Math.min(200, Math.round(W * wh / Math.max(1, ww)));
-        const frame = new St.Widget({style_class: 'cae-pop-preview', width: W, height: H, clip_to_allocation: true, layout_manager: new Clutter.FixedLayout()});
-        const k = Math.min(W / ww, H / wh);
-        const clone = new Clutter.Clone({source: actor, width: ww * k, height: wh * k, x: (W - ww * k) / 2, y: (H - wh * k) / 2});
-        frame.add_child(clone);
-        this.content.add_child(frame);
+        const MAX = 4;
+        for (const w of wins.slice(0, MAX)) {
+            const box = vbox('cae-pop-window');
+            const t = label(w.title ?? '', 'cae-pop-action');
+            t.clutter_text.ellipsize = 3;
+            box.add_child(t);
+            const frame = preview(w, 280, wins.length === 1 ? 180 : 100);
+            if (frame) box.add_child(frame);
+            this.content.add_child(button(box, 'cae-pop-btn', () => { Main.activateWindow(w); this.close(); }));
+        }
+        if (wins.length > MAX) this.content.add_child(label(`and ${wins.length - MAX} more`, 'cae-pop-sub'));
     }
 
     destroy() {

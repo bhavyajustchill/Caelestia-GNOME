@@ -6,7 +6,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {BAR_INNER, BAR_WIDTH, BORDER, Corner, Icon, ROUNDING, button, every, label, vbox} from './ui.js';
-import {Spring, ms, reduced, swap} from './motion.js';
+import {Spring, enter, ms, reduced, swap} from './motion.js';
 
 const WS_COUNT = 5;
 const WS_SIZE = 30;
@@ -136,66 +136,121 @@ class Workspaces {
     }
 }
 
-/** App icon plus the focused window's title, written sideways along the bar. */
-class ActiveWindow {
-    constructor(shell, barHeight) {
+const APP_SIZE = 30;
+
+/** Windows an app shows in a taskbar, most recently used first. */
+const taskbarWindows = app => app.get_windows().filter(w => !w.skip_taskbar);
+
+/**
+ * One icon per open app, across every workspace, in the order the apps opened. The focused app is
+ * highlighted; icons that do not fit above the tray fold into a "+N" button that opens the overview.
+ */
+class Apps {
+    constructor(shell) {
         this.shell = shell;
-        this._max = Math.max(120, Math.round(barHeight * 0.32));
-        // Room left in the bar, set by Bar; the title never grows past it, so the power button stays on screen.
-        this.room = () => Infinity;
-        this.actor = vbox('cae-active-window', {
-            x_align: Clutter.ActorAlign.CENTER, y_expand: true, y_align: Clutter.ActorAlign.CENTER, reactive: true, track_hover: true,
+        this._order = [];
+        this._buttons = new Map();
+        // Set by Bar from the room left over; until then every icon shows.
+        this._cap = Infinity;
+        this._box = vbox('cae-pill cae-apps', {
+            visible: false, width: BAR_INNER, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.START,
         });
-        this._icon = new St.Bin({x_align: Clutter.ActorAlign.CENTER});
-        this._holder = new St.Widget({width: BAR_INNER, height: 1, layout_manager: new Clutter.FixedLayout()});
-        this._title = new St.Label({style_class: 'cae-active-title'});
-        this._title.clutter_text.ellipsize = 3;
-        this._title.rotation_angle_z = 90;
-        this._holder.add_child(this._title);
-        this.actor.add_child(this._icon);
-        this.actor.add_child(this._holder);
-        // The bar's layout follows this height, so a new title glides the pill rather than jolting it.
-        this._len = new Spring(this._holder, h => { this._holder.height = Math.max(1, h); }, {response: .36, damping: 1, span: 200});
-        global.display.connectObject('notify::focus-window', () => this._sync(), this);
-        // Measuring needs a stage: the bar is parented right after this constructor.
-        this._holder.connectObject('notify::mapped', () => { this._watch(); this._render(false); }, this);
-        shell.hoverPopout(this.actor, 'window');
+        // The holder takes the bar's spare height, which keeps the tray and clock at the bottom.
+        this.actor = new St.Bin({y_expand: true, child: this._box});
+        this._more = button(label('', 'cae-apps-more', {x_align: Clutter.ActorAlign.CENTER}), 'cae-app', () => shell.showOverview(),
+            {width: APP_SIZE, height: APP_SIZE, x_align: Clutter.ActorAlign.CENTER, visible: false});
+        this._box.add_child(this._more);
+        const tracker = Shell.WindowTracker.get_default();
+        tracker.connectObject('notify::focus-app', () => this._focus(), 'tracked-windows-changed', () => this._later(), this);
+        Shell.AppSystem.get_default().connectObject('app-state-changed', () => this._later(), this);
+        this._sync();
     }
 
-    _watch() {
-        // The share shelf takes focus for a moment during a drop; the bar keeps showing the real window.
-        const f = global.display.focus_window;
-        if (f?.get_gtk_application_id?.() === 'dev.caelestia.ShareShelf' && this._win) return;
-        this._win?.disconnectObject(this);
-        const w = this._win = f;
-        w?.connectObject('notify::title', () => this._render(true), this);
+    _later() {
+        if (this._pending) return;
+        this._pending = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            this._pending = 0;
+            this._sync();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _sync() {
-        this._watch();
-        swap(this.actor, () => this._render(false), {out: 80, back: 220});
+        const running = Shell.AppSystem.get_default().get_running().filter(a => taskbarWindows(a).length);
+        // Apps keep their place; the ones already open at start go by the age of their oldest window.
+        const age = a => Math.min(...taskbarWindows(a).map(w => w.get_stable_sequence()));
+        this._order = this._order.filter(a => running.includes(a));
+        for (const a of running.filter(a => !this._order.includes(a)).sort((x, y) => age(x) - age(y)))
+            this._order.push(a);
+        for (const [a, b] of this._buttons) {
+            if (this._order.includes(a)) continue;
+            b.destroy();
+            this._buttons.delete(a);
+        }
+        // New apps are always last in the order, so inserting before "+N" keeps the column in step.
+        for (const a of this._order) {
+            if (this._buttons.has(a)) continue;
+            const b = this._button(a);
+            this._buttons.set(a, b);
+            this._box.insert_child_below(b, this._more);
+            if (b.mapped) enter(b, {dx: -6});
+        }
+        this._layout();
     }
 
-    _render(glide) {
-        if (!this._holder.mapped) return;
-        const w = this._win;
-        const app = w ? Shell.WindowTracker.get_default().get_window_app(w) : null;
-        if (!glide) this._icon.child = app ? app.create_icon_texture(22) : new Icon('desktop_windows', 20, {style_class: 'cae-bar-dim'});
-        this._title.text = w?.title || 'Desktop';
-        // The last width would cap the natural one, so clear it first.
-        this._title.set_width(-1);
-        const [, natW] = this._title.get_preferred_width(-1);
-        const [, natH] = this._title.get_preferred_height(-1);
-        const len = Math.max(0, Math.min(natW, this._max, this.room()));
-        this._title.set_width(len);
-        this._title.set_position((BAR_INNER + natH) / 2, 0);
-        this._len.to(len);
+    _button(app) {
+        const b = button(app.create_icon_texture(22), 'cae-app', () => this._activate(app), {
+            width: APP_SIZE, height: APP_SIZE, x_align: Clutter.ActorAlign.CENTER,
+        });
+        // St.Button only answers the primary button; middle-click opens a new window, as in the dash.
+        b.connect('button-release-event', (a, e) => {
+            if (e.get_button() !== Clutter.BUTTON_MIDDLE) return Clutter.EVENT_PROPAGATE;
+            if (app.can_open_new_window()) app.open_new_window(-1);
+            return Clutter.EVENT_STOP;
+        });
+        this.shell.hoverPopout(b, `app:${app.get_id()}`);
+        return b;
+    }
+
+    /** Raise the app; on the focused app, cycle its windows, or minimise its only one. */
+    _activate(app) {
+        const wins = taskbarWindows(app);
+        if (!wins.length) return;
+        if (Shell.WindowTracker.get_default().focus_app !== app) Main.activateWindow(wins[0]);
+        else if (wins.length === 1) wins[0].minimize();
+        else Main.activateWindow(wins.at(-1));
+    }
+
+    /** Called by Bar with the height left between the workspaces and the tray. */
+    fit(room) {
+        if (!this._box.get_stage()) return;
+        const node = this._box.get_theme_node();
+        const gap = node.get_length('spacing');
+        const cap = Math.max(1, Math.floor((room - node.get_vertical_padding() + gap) / (APP_SIZE + gap)));
+        if (cap === this._cap) return;
+        this._cap = cap;
+        this._layout();
+    }
+
+    _layout() {
+        const fits = this._order.length <= this._cap;
+        const shown = fits ? this._order.length : this._cap - 1;
+        this._order.forEach((a, i) => { this._buttons.get(a).visible = i < shown; });
+        this._more.visible = !fits;
+        this._more.child.text = `+${this._order.length - shown}`;
+        this._box.visible = this._order.length > 0;
+        this._focus();
+    }
+
+    _focus() {
+        const f = Shell.WindowTracker.get_default().focus_app;
+        for (const [a, b] of this._buttons) b.checked = a === f;
     }
 
     destroy() {
-        this._len.destroy();
-        global.display.disconnectObject(this);
-        this._win?.disconnectObject(this);
+        if (this._pending) GLib.source_remove(this._pending);
+        Shell.WindowTracker.get_default().disconnectObject(this);
+        Shell.AppSystem.get_default().disconnectObject(this);
     }
 }
 
@@ -343,29 +398,30 @@ class Bar {
         });
         const logo = button(new Icon('deployed_code', 24, {fill: true}), 'cae-logo', () => shell.showOverview());
         this.workspaces = new Workspaces(shell);
-        this.window = new ActiveWindow(shell, monitor.height);
+        this.apps = new Apps(shell);
         this.tray = new Tray();
         this.clock = new Clock(shell);
         this.status = new Status(shell);
         const power = button(new Icon('power_settings_new', 22, {style_class: 'cae-error'}), 'cae-power', () => shell.session.toggle());
         this.powerButton = power;
-        for (const a of [logo, this.workspaces.actor, this.window.actor, this.tray.actor,
+        for (const a of [logo, this.workspaces.actor, this.apps.actor, this.tray.actor,
             this.clock.actor, this.status.actor, power])
             this.actor.add_child(a);
         this._others = [logo, this.workspaces.actor, this.tray.actor, this.clock.actor, this.status.actor, power];
-        this.window.room = () => this._room();
-        // A tray icon or status icon appearing shrinks the room, so refit the title after layout settles.
+        // A tray icon or status icon appearing shrinks the room, so refit the app column after layout settles.
         this._lastRoom = null;
         const refit = () => {
             if (this._refit) return;
             this._refit = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
                 this._refit = 0;
                 const r = this._room();
-                if (r !== this._lastRoom) { this._lastRoom = r; this.window._render(true); }
+                if (r !== this._lastRoom) { this._lastRoom = r; this.apps.fit(r); }
                 return GLib.SOURCE_REMOVE;
             });
         };
         for (const a of this._others) a.connectObject('notify::height', refit, 'notify::visible', refit, this);
+        // Measuring needs a stage: the bar is parented right after this constructor.
+        this.actor.connect('notify::mapped', refit);
         // Wheel over empty bar space: volume on the top half, brightness on the bottom half.
         this.actor.connect('scroll-event', (a, e) => {
             const d = e.get_scroll_direction();
@@ -384,16 +440,13 @@ class Bar {
         });
     }
 
-    /** Height the title may use: the bar minus padding, gaps, every other item and the window icon. */
+    /** Height the app column may use: the bar minus padding, gaps and every other item. */
     _room() {
         const node = this.actor.get_theme_node();
         const gap = node.get_length('spacing');
         const shown = this._others.filter(a => a.visible);
         let used = node.get_padding(St.Side.TOP) + node.get_padding(St.Side.BOTTOM) + gap * shown.length;
         for (const a of shown) used += a.get_preferred_height(BAR_WIDTH)[1];
-        const win = this.window.actor;
-        const icon = this.window._icon.get_preferred_height(BAR_INNER)[1];
-        used += icon + win.get_theme_node().get_length('spacing') + win.get_theme_node().get_vertical_padding();
         // Keep a little slack so rounding never nudges the power button off the edge.
         return Math.floor(this.actor.height - used - 8);
     }
@@ -401,7 +454,7 @@ class Bar {
     destroy() {
         if (this._refit) GLib.source_remove(this._refit);
         for (const a of this._others) a.disconnectObject(this);
-        for (const c of [this.workspaces, this.window, this.tray, this.clock, this.status]) c.destroy();
+        for (const c of [this.workspaces, this.apps, this.tray, this.clock, this.status]) c.destroy();
         this.actor.destroy();
     }
 }
